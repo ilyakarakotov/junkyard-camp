@@ -350,6 +350,134 @@ check('…and refuses whitespace', await awardBtn.isDisabled(), true)
 await reason.fill('Stayed behind to clear the field')
 check('…and arms once a reason is typed', await awardBtn.isDisabled(), false)
 
+/*
+ * 10. The finale's ARMED state gives nothing away.
+ *
+ * `?reveal=all` above measures the screen at the end of the ceremony. This
+ * measures it at the start, which is the state with something to lose: the
+ * whole point of stage 0 is that the camp cannot yet tell who won.
+ *
+ * The key rails are the reason this exists. They hang ABOVE the concealment
+ * scrim, so anything on one is legible while the screen is still armed — and
+ * the camp is decided on keys, so three keys over the centre column beside one
+ * over each flank names the winner before a word is said. A team holding none
+ * got no rail at all, which named it just as loudly. The assertion is
+ * therefore two-sided: three rails, always, and nothing hanging from any of
+ * them until its column is revealed.
+ */
+await page.setViewportSize({ width: 1920, height: 1080 })
+await goto('#/finale')
+const armed = await page.evaluate((names) => {
+  // Visible to the audience: painted, and not inside anything faded out.
+  const visible = (el) => {
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) return false
+    for (let n = el; n instanceof Element; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) {
+        return false
+      }
+    }
+    return true
+  }
+  const upper = names.map((n) => n.toUpperCase())
+  const out = { names: [], scores: [], plus: [] }
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.children.length) continue // leaf text only
+    const text = (el.textContent ?? '').trim()
+    if (!text || !visible(el)) continue
+    if (upper.includes(text.toUpperCase())) out.names.push(text)
+    if (/^\d+\.\d$/.test(text)) out.scores.push(text) // a score, as formatDeci prints one
+    if (/^\+\s*\d+$/.test(text)) out.plus.push(text) // the key rail's overflow counter
+  }
+  const shown = (sel) => [...document.querySelectorAll(sel)].filter(visible)
+  out.rails = shown('[data-key-rail]').length
+  out.keys = shown('[data-key-glyph]').length
+  out.crests = shown('[data-team-crest]').length
+  return out
+}, TEAM_NAMES)
+check(`#/finale armed: no team name shown (${armed.names.join(', ') || 'none'})`, armed.names.length, 0)
+check(`#/finale armed: no score shown (${armed.scores.join(', ') || 'none'})`, armed.scores.length, 0)
+check(`#/finale armed: no key glyph shown (${armed.keys})`, armed.keys, 0)
+check(`#/finale armed: no key overflow counter (${armed.plus.join(', ') || 'none'})`, armed.plus.length, 0)
+check(`#/finale armed: no crest struck (${armed.crests})`, armed.crests, 0)
+// …and the hardware IS there: one bare rail per column, so a team that holds
+// no keys is not the only column missing one.
+check(`#/finale armed: three bare key rails (${armed.rails})`, armed.rails, 3)
+const railKeys = await page.evaluate(() =>
+  [...document.querySelectorAll('[data-key-rail]')].map((el) => el.dataset.keyRail),
+)
+check(`#/finale armed: every rail empty (${railKeys.join(',')})`, railKeys.every((k) => k === '0'), true)
+
+/*
+ * Revealed, the same rails carry the keys the standings say each team holds.
+ *
+ * Note the trip through another route: `#/finale` to `#/finale?reveal=all` is
+ * a same-document hash change, so the screen would still be sitting at the
+ * stage the last navigation left it on.
+ */
+await goto('#/display')
+await goto('#/finale?reveal=all')
+const revealed = await page.evaluate(() => ({
+  rails: document.querySelectorAll('[data-key-rail]').length,
+  keys: document.querySelectorAll('[data-key-glyph]').length,
+  crests: document.querySelectorAll('[data-team-crest]').length,
+}))
+check(`#/finale revealed: still three rails (${revealed.rails})`, revealed.rails, 3)
+check(`#/finale revealed: keys hang (${revealed.keys})`, revealed.keys > 0, true)
+check(`#/finale revealed: three crests struck (${revealed.crests})`, revealed.crests, 3)
+
+/*
+ * 11. Engraved nameplates carry the FULL team name, and it fits.
+ *
+ * The name-clip sweep above walks leaf text, so on a two-line plate it only
+ * ever sees one line at a time — PINK JUNKYARD and WARRIORS are separate
+ * elements, and only the second is a name it recognises. That let a plate
+ * "pass" while holding half a name, and it could not tell a nickname from the
+ * real thing at all. So read the lines back off each plate, rejoin them, and
+ * measure every line's painted box (squeeze included) against the brass.
+ */
+for (const spec of [
+  { route: '#/display', w: 1920, h: 1080, expect: 8 },
+  { route: '#/finale?reveal=all', w: 1920, h: 1080, expect: 3 },
+]) {
+  await page.setViewportSize({ width: spec.w, height: spec.h })
+  await goto('#/standings') // force a remount; see the note above
+  await goto(spec.route)
+  const plates = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-nameplate]')].map((plate) => {
+      const pr = plate.getBoundingClientRect()
+      const lines = [...plate.querySelectorAll('[data-nameplate-line]')]
+      return {
+        name: lines.map((l) => l.textContent.trim()).join(' ').trim(),
+        overflow: lines.some((l) => {
+          const r = l.getBoundingClientRect()
+          return (
+            r.left < pr.left - 1 ||
+            r.right > pr.right + 1 ||
+            r.top < pr.top - 1 ||
+            r.bottom > pr.bottom + 1
+          )
+        }),
+      }
+    }),
+  )
+  const FULL = BOARD_NAMES.map((n) => n.toUpperCase())
+  const unknown = plates.map((p) => p.name).filter((n) => !FULL.includes(n))
+  check(`${spec.route} nameplate count (${plates.length})`, plates.length, spec.expect)
+  check(
+    `${spec.route} nameplates carry full team names${unknown.length ? ` (${unknown.join(' | ')})` : ''}`,
+    unknown.length,
+    0,
+  )
+  check(
+    `${spec.route} no nameplate line overruns its brass`,
+    plates.filter((p) => p.overflow).map((p) => p.name).join(' | '),
+    '',
+  )
+}
+await page.setViewportSize({ width: 390, height: 844 })
+
 await browser.close()
 if (failures > 0) {
   console.error(`\n${failures} definition-of-done check(s) failed`)
