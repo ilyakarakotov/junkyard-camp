@@ -26,6 +26,12 @@ const Exports = lazy(() => import('./screens/Exports'))
 const Sync = lazy(() => import('./screens/Sync'))
 const AuditLog = lazy(() => import('./screens/AuditLog'))
 const Lab = lazy(() => import('./screens/Lab'))
+/*
+ * The closing ceremony. Opened once, on the projector, at the end of camp —
+ * so it has no business riding along in the bundle a leader downloads on a
+ * field to award a check-in.
+ */
+const Finale = lazy(() => import('./screens/Finale'))
 const TestMode = lazy(() => import('./screens/TestMode'))
 
 /**
@@ -55,6 +61,7 @@ export default function App() {
                       <Route path="/team/:teamId" element={<TeamSheet />} />
                       <Route path="/standings" element={<Standings />} />
                       <Route path="/display" element={<BigScreen />} />
+                      <Route path="/finale" element={<Finale />} />
                       <Route path="/sync" element={<Sync />} />
                       <Route path="/exports" element={<Exports />} />
                       <Route path="/audit" element={<AuditLog />} />

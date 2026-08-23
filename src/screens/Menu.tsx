@@ -46,6 +46,8 @@ export default function Menu() {
     { to: '/call/punctuality', label: 'Quick Roll Call', note: '8 teams · one pull' },
     { to: '/display', label: 'Dashboard', note: 'The projector' },
     { to: '/standings', label: 'Standings', note: 'The camp so far' },
+    // The closing ceremony, run once from the projector on the last evening.
+    { to: '/finale', label: 'Finale', note: 'Top three · the reveal' },
     { to: '/exports', label: 'Exports & Analytics', note: 'Excel · charts' },
     { to: '/audit', label: 'Audit Log', note: 'Who gave what' },
     { to: '/sync', label: 'Sync', note: syncNote },
