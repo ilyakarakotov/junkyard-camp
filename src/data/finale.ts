@@ -28,6 +28,36 @@ export function podium(rows: Standing[]): Standing[] {
   return rows.slice(0, PODIUM_SIZE)
 }
 
+/*
+ * What a column is CALLED is a function of the rank `standings()` computed for
+ * it, never of which slot it happens to stand in.
+ *
+ * The two are not the same thing the moment two teams are level. `standings()`
+ * shares a rank across a tie and skips the next one ([1,1,3]), which is what
+ * `/standings` prints — so a finale that engraved 01/02/03 down its three
+ * slots demoted a co-champion to second place on the projector while the board
+ * behind it still read them as leading. The board and the ceremony disagreeing
+ * in front of the camp is the one failure this screen cannot have.
+ *
+ * The LAYOUT still goes by slot: best-first into centre, left, right. Only the
+ * numeral and the title come from the rank.
+ */
+const RANK_TITLES = ['Champion', 'Second place', 'Third place'] as const
+
+/** The rank as it is engraved on a pedestal: two digits, zero-padded. */
+export function rankNumeral(rank: number): string {
+  return String(Math.max(0, Math.trunc(rank))).padStart(2, '0')
+}
+
+/**
+ * What a rank is called out loud. Ties skip the ranks they consume, so a
+ * podium of [1, 1, 3] reads CHAMPION · CHAMPION · THIRD PLACE and no column
+ * claims a second place that nobody holds.
+ */
+export function rankTitle(rank: number): string {
+  return RANK_TITLES[Math.trunc(rank) - 1] ?? `Rank ${rankNumeral(rank)}`
+}
+
 /** Podium place (1 = champion) to the stage that reveals it: 3rd first. */
 export function revealStage(place: number): number {
   return PODIUM_SIZE + 1 - place

@@ -6,6 +6,8 @@ import {
   isRevealed,
   meterFill,
   podium,
+  rankNumeral,
+  rankTitle,
   revealStage,
 } from './finale'
 import { standings } from './derive'
@@ -52,6 +54,61 @@ describe('podium', () => {
     const rows = standings([ev('forged', 'day1', 'behavior', 10)], DAYS, TEAMS)
     expect(podium(rows)).toHaveLength(3) // eight teams always exist; all score 0
     expect(podium([])).toEqual([])
+  })
+})
+
+describe('pedestal engraving', () => {
+  it('names each rank', () => {
+    expect([1, 2, 3].map(rankTitle)).toEqual(['Champion', 'Second place', 'Third place'])
+    expect([1, 2, 3].map(rankNumeral)).toEqual(['01', '02', '03'])
+  })
+
+  /*
+   * The shapes that matter are the tied ones. `/standings` shares a rank
+   * across a tie and skips the next, so the finale has to engrave the same
+   * thing — a co-champion demoted to SECOND PLACE on the projector while the
+   * board behind it still reads them as leading is the failure this screen
+   * cannot have.
+   *
+   * Keys are the cheapest way to build an exact total here: 1.0 apiece, and
+   * unlike the binaries they stack.
+   */
+  const shape = (a: number, b: number, c: number) => {
+    const keys: [TeamId, number][] = [
+      ['warriors', a],
+      ['precious', b],
+      ['gems', c],
+    ]
+    const events = keys.flatMap(([team, n]) =>
+      Array.from({ length: n }, () => ev(team, 'day1', 'golden_key', 10)),
+    )
+    return podium(standings(events, DAYS, TEAMS))
+  }
+  const engraved = (rows: ReturnType<typeof shape>) =>
+    rows.map((r) => `${rankNumeral(r.rank)} ${rankTitle(r.rank)}`)
+
+  it('engraves 01/02/03 when nothing is tied', () => {
+    const rows = shape(3, 2, 1)
+    expect(rows.map((r) => r.rank)).toEqual([1, 2, 3])
+    expect(engraved(rows)).toEqual(['01 Champion', '02 Second place', '03 Third place'])
+  })
+
+  it('crowns co-champions and skips second place', () => {
+    const rows = shape(3, 3, 1)
+    expect(rows.map((r) => r.rank)).toEqual([1, 1, 3])
+    expect(engraved(rows)).toEqual(['01 Champion', '01 Champion', '03 Third place'])
+  })
+
+  it('gives a tie for second two second places and no third', () => {
+    const rows = shape(3, 2, 2)
+    expect(rows.map((r) => r.rank)).toEqual([1, 2, 2])
+    expect(engraved(rows)).toEqual(['01 Champion', '02 Second place', '02 Second place'])
+  })
+
+  it('crowns all three when the whole podium is level', () => {
+    const rows = shape(3, 3, 3)
+    expect(rows.map((r) => r.rank)).toEqual([1, 1, 1])
+    expect(engraved(rows)).toEqual(['01 Champion', '01 Champion', '01 Champion'])
   })
 })
 
