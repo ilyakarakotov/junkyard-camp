@@ -23,7 +23,8 @@ create temporary table _camp_staff (username text, password text, display_name t
 insert into _camp_staff values
   --  username,  password,            display name,  role
   ('ilya',     'change-me-please',   'Ilya K.',     'director'),
-  ('anna',     'change-me-please',   'Anna P.',     'helper');
+  ('anna',     'change-me-please',   'Anna P.',     'helper'),
+  ('tech',     'change-me-please',   'Tech Team',   'helper');
 
 -- 1. Existing accounts: reset the password, leave the id alone so their events
 --    stay attributed to them. ON CONFLICT is avoided deliberately — the only
