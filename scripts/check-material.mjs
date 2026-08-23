@@ -22,6 +22,15 @@ const ROUTES = [
   { route: '#/exports', label: 'exports', viewport: [390, 844], full: true },
   { route: '#/audit', label: 'audit log', viewport: [390, 844], full: true },
   { route: '#/display', label: 'big screen', viewport: [1920, 1080], full: false },
+  /*
+   * The finale is measured FULLY REVEALED (`?reveal=all`). Its stage 0 is
+   * deliberately three dark silhouetted columns waiting for the operator, and
+   * a screen that is dark on purpose cannot be told apart from one that has
+   * drifted dark by accident — which is the only thing this gate exists to
+   * catch. `?reveal=all` also skips every count-up and ignition flight, so the
+   * capture is deterministic rather than whatever frame it happened to land on.
+   */
+  { route: '#/finale?reveal=all', label: 'finale', viewport: [1920, 1080], full: false },
 ]
 
 const browser = await chromium.launch({ executablePath: chromiumPath() })

@@ -125,12 +125,13 @@ the colour rule: **no teal at all**. Its arcs are gold-white, its light is warm
 gold. Breaking the rule exactly once is what makes the rare thing feel rare — so
 hold the rule everywhere else.
 
-One narrow carve-out, because the concept art shows it: on the big screen, a key
-hanging from its rail **crackles gold**. That is the key emitting its own light,
-not gold standing in as an arc colour — so it is allowed only where all three
-hold: it terminates on the rail collar and the key's own bow, it is short
-(under ~40px), and it never touches a meter, a column or a team's score. Gold
-appears nowhere else on `/display`, and nowhere at all on any other screen.
+One narrow carve-out, because the concept art shows it: on a display-class big
+screen — `/display` and `/finale` — a key hanging from its rail **crackles
+gold**. That is the key emitting its own light, not gold standing in as an arc
+colour — so it is allowed only where all three hold: it terminates on the rail
+collar and the key's own bow, it is short (under ~40px), and it never touches a
+meter, a column or a team's score. Gold appears nowhere else on those two
+screens, and nowhere at all on any other screen.
 
 ### Typography
 
@@ -311,7 +312,8 @@ the backend is configured, decorative otherwise.
 - `src/screens/` — Board, RollCall, TeamSheet, KeyCeremony, Standings, BigScreen
 - Routes (HashRouter): `/` board, `/call/:categoryId` roll call,
   `/team/:teamId` team sheet, `/key/:teamId` key ceremony, `/standings`,
-  `/display` (16:9 big screen), `/lab` component bench
+  `/display` (16:9 big screen), `/finale` (16:9 closing ceremony — the top
+  three, revealed one at a time by the operator), `/lab` component bench
 
 ## Commands
 

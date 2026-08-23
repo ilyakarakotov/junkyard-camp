@@ -8,7 +8,18 @@ import { chromium } from 'playwright-core'
 import { chromiumPath } from './chromium.mjs'
 
 const BASE = process.env.BASE ?? 'http://localhost:5173/junkyard-camp/'
-const ROUTES = ['/', '#/call/punctuality', '#/team/precious', '#/standings', '#/display', '#/lab']
+// The finale is checked mid-reveal (`?stage=2`): a stage where one column is
+// still armed and another has just powered up is the only place its reveal
+// transitions are actually mounted and animating.
+const ROUTES = [
+  '/',
+  '#/call/punctuality',
+  '#/team/precious',
+  '#/standings',
+  '#/display',
+  '#/finale?stage=2',
+  '#/lab',
+]
 
 // `all` is disallowed too: it silently opts every animatable property in.
 const ALLOWED = new Set(['transform', 'opacity', 'none', ''])

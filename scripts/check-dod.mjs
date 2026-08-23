@@ -56,7 +56,7 @@ for (const route of MOBILE) {
 }
 
 // 2. No multiplication sign anywhere in rendered text. Keys are counts.
-for (const route of [...MOBILE, '#/display']) {
+for (const route of [...MOBILE, '#/display', '#/finale?reveal=all']) {
   await goto(route)
   const hits = await page.evaluate(() => {
     const bad = []
@@ -294,7 +294,13 @@ const TEAM_NAMES = [
   'Forged',
   'Rust Revival Co.',
 ]
-for (const spec of [...MOBILE.map((r) => ({ route: r, w: 390, h: 844 })), { route: '#/display', w: 1920, h: 1080 }]) {
+for (const spec of [
+  ...MOBILE.map((r) => ({ route: r, w: 390, h: 844 })),
+  { route: '#/display', w: 1920, h: 1080 },
+  // Fully revealed, or the finale's three nameplates are behind their scrims
+  // and the measurement is of a screen nobody will ever look at.
+  { route: '#/finale?reveal=all', w: 1920, h: 1080 },
+]) {
   await page.setViewportSize({ width: spec.w, height: spec.h })
   await goto(spec.route)
   const found = await page.evaluate((names) => {
