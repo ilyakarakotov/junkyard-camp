@@ -368,7 +368,9 @@ export function Nameplate({
   const avail = width - 36 // 3px of brass either side of the screws
   const squeeze = Math.min(1, avail / Math.max(...lines.map((l) => lineWidth(l, type))))
   return (
-    <div style={{ position: 'absolute', width, height, ...style }}>
+    /* `data-nameplate*` is how the gates read a wrapped name back off a plate
+       and measure it against the brass it is cut into (scripts/check-dod.mjs) */
+    <div data-nameplate="" style={{ position: 'absolute', width, height, ...style }}>
       <div
         className="brass-band grain"
         style={{
@@ -428,6 +430,7 @@ export function Nameplate({
         {lines.map((l) => (
           <span
             key={l}
+            data-nameplate-line=""
             className="font-display font-semibold uppercase"
             style={{
               position: 'relative',
@@ -505,6 +508,8 @@ export function KeyHanger({
     <div
       style={{ position: 'absolute', left: railLeft, top, width: railW, height: 108 }}
       aria-hidden
+      /* the finale's armed-state gate counts rails and keys separately */
+      data-key-rail={drawn}
     >
       <BrassRail height={13} style={{ width: railW }}>
         {/*

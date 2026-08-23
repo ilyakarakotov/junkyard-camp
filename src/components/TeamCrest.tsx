@@ -451,7 +451,15 @@ export default function TeamCrest({ teamId, size = 64, glow = 0, label, gold = f
   const screwR = seal ? 27.1 : 24.4
 
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden style={{ display: 'block', overflow: 'visible' }}>
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      aria-hidden
+      /* the finale's armed-state gate asserts no crest is struck yet */
+      data-team-crest={teamId}
+      style={{ display: 'block', overflow: 'visible' }}
+    >
       <defs>
         {/*
          * A turned brass ring lit from the top left is brightest there and

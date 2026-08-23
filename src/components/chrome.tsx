@@ -948,6 +948,8 @@ export function KeyGlyph({
       viewBox="0 0 20 46"
       className={className}
       aria-hidden
+      /* the finale's armed-state gate asserts no key is on screen yet */
+      data-key-glyph={lit ? 'lit' : 'cold'}
       style={{
         display: 'block',
         filter: lit

@@ -6,12 +6,23 @@ import {
   ContactRig,
   KeyHanger,
   Nameplate,
+  nameLines,
   oxide,
   shade,
 } from '../components/hardware'
 import { ArcBolt, ContactPost, usePrefersReducedMotion } from '../fx/Arc'
 import { standings } from '../data/derive'
-import { FINAL_STAGE, clampStage, countUpDeci, meterFill, podium } from '../data/finale'
+import {
+  FINAL_STAGE,
+  clampStage,
+  countUpDeci,
+  isRevealed,
+  meterFill,
+  podium,
+  rankNumeral,
+  rankTitle,
+  revealStage,
+} from '../data/finale'
 import { formatDeci } from '../data/scoring'
 import { useStore } from '../data/store'
 import type { Standing, Team } from '../data/types'
@@ -103,9 +114,16 @@ const SLOT_H = PITCH - 6
  * margin between the channel and the column's edges — wider on the champion,
  * so its meter still reads as a channel CUT INTO a plate rather than as a
  * coloured panel with a brass border.
+ *
+ * `npH`/`npType` carry TWO lines, because the ceremony crowns a team by its
+ * full name — PINK JUNKYARD WARRIORS, not WARRIORS. The nickname is what the
+ * 390px board falls back to; a projector that fits the whole name (as
+ * `/display` already does through `nameLines`) has no business shortening it
+ * at the one moment the name is the point. The type is sized so two lines
+ * clear the plate and the plate still stops short of the score below it.
  */
-const CHAMP_LAYOUT = { np: 70, npH: 64, npType: 36, score: 142, scoreSize: 140, ch: 300, crest: 168, chInset: 42 }
-const SIDE_LAYOUT = { np: 56, npH: 58, npType: 31, score: 122, scoreSize: 108, ch: 246, crest: 136, chInset: 54 }
+const CHAMP_LAYOUT = { np: 70, npH: 68, npType: 28, score: 142, scoreSize: 140, ch: 300, crest: 168, chInset: 42 }
+const SIDE_LAYOUT = { np: 56, npH: 62, npType: 25, score: 122, scoreSize: 108, ch: 246, crest: 136, chInset: 54 }
 
 /** How far the recessed bay each column stands in reaches past its plate. */
 const BAY = 42
@@ -119,11 +137,12 @@ interface Slot {
   pedTop: number
   pedOverhang: number
   layout: typeof CHAMP_LAYOUT
-  /** Rank engraved on the pedestal, and what it is called out loud. */
-  rank: string
-  title: string
 }
 
+/*
+ * The slots carry GEOMETRY only. What each one is called is engraved from the
+ * rank `standings()` computed for the row standing in it — see `rankTitle`.
+ */
 const SLOTS: Slot[] = [
   {
     place: 2,
@@ -134,8 +153,6 @@ const SLOTS: Slot[] = [
     pedTop: SECOND_PED_TOP,
     pedOverhang: SIDE_PED_OVERHANG,
     layout: SIDE_LAYOUT,
-    rank: '02',
-    title: 'Second place',
   },
   {
     place: 1,
@@ -146,8 +163,6 @@ const SLOTS: Slot[] = [
     pedTop: CHAMP_PED_TOP,
     pedOverhang: CHAMP_PED_OVERHANG,
     layout: CHAMP_LAYOUT,
-    rank: '01',
-    title: 'Champion',
   },
   {
     place: 3,
@@ -158,17 +173,7 @@ const SLOTS: Slot[] = [
     pedTop: THIRD_PED_TOP,
     pedOverhang: SIDE_PED_OVERHANG,
     layout: SIDE_LAYOUT,
-    rank: '03',
-    title: 'Third place',
   },
-]
-
-/** What the operator is being told to do next, in the banner's readout. */
-const HINTS = [
-  'Press to reveal · third place',
-  'Press to reveal · second place',
-  'Press to reveal · the champion',
-  'Reveal complete',
 ]
 
 /**
@@ -266,6 +271,17 @@ export default function Finale() {
   const champion = rows[0]
   const revealedCount = Math.min(stage, rows.length)
 
+  /*
+   * What the operator is told to press for next, named the same way the
+   * pedestal it is about to light will be engraved — so a tied podium does not
+   * promise a second place that the standings say nobody holds.
+   */
+  const nextUp = rows.find((_, i) => revealStage(i + 1) === stage + 1)
+  const hint =
+    stage >= FINAL_STAGE || !nextUp
+      ? 'Reveal complete'
+      : `Press to reveal · ${rankTitle(nextUp.rank)}`
+
   return (
     <div
       className="flex items-center justify-center overflow-hidden"
@@ -319,7 +335,7 @@ export default function Finale() {
               row={row}
               team={team}
               championDeci={champion.totalDeci}
-              revealed={stage >= FINAL_STAGE + 1 - slot.place}
+              revealed={isRevealed(slot.place, stage)}
               instant={instant}
               burst={slot.place === 1 ? burst : 0}
               arcs={!reduced}
@@ -423,7 +439,7 @@ export default function Finale() {
                   stage >= FINAL_STAGE ? '0 0 10px rgba(237,144,64,0.5)' : undefined,
               }}
             >
-              {HINTS[stage] ?? HINTS[FINAL_STAGE]}
+              {hint}
             </div>
           </Well>
         </Plate>
@@ -544,266 +560,296 @@ function PodiumColumn({
   const crestTop = top - Math.round(crestSize * 0.64)
 
   return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 0,
-        top: 0,
-        /*
-         * The champion rises as it powers up. Transform only, and only on the
-         * centre column — the two flanks are already standing where they will
-         * finish, so the movement belongs to the one team it is about.
-         */
-        transform: isChampion && !revealed ? 'translateY(18px)' : undefined,
-        transition:
-          isChampion && !instant ? 'transform 900ms cubic-bezier(0.34, 1.56, 0.64, 1)' : undefined,
-      }}
-    >
-      {/* ---- keys hanging above the column ---- */}
-      {row.keys > 0 && (
-        <div style={{ opacity: revealed ? 1 : 0.85, transition: fade(600) }}>
-          <KeyHanger x={x} w={w} keys={row.keys} top={railTop} span={railSpan} lit={revealed} />
-        </div>
-      )}
-
+    <div style={{ position: 'absolute', left: 0, top: 0 }}>
       {/*
-       * The bay this column stands in: a shallow recess cut into the mounting
-       * panel, so the monument has somewhere to stand proud OF. Without it the
-       * three columns are stickers on a flat sheet — the panel, the bay, the
-       * column and its instruments are the screen's four depth layers.
+       * ---- the key rail above the column ----
+       *
+       * The rail is wall hardware and hangs on EVERY column at EVERY stage,
+       * bare. The keys are not.
+       *
+       * The rails sit above the concealment scrim, which starts at the crest,
+       * so anything hanging from one is legible while the screen is still
+       * armed — and this camp is decided on keys. A rail carrying three keys
+       * beside two carrying one all but names the winner before a word is
+       * said, and a team with none got no rail at all, which named it just as
+       * loudly by its absence. So: identical empty rails until a column is
+       * revealed, and its keys arrive lit, with the rest of its reveal. A
+       * team that holds none keeps the bare rail it started with.
        */}
-      <Well
-        radius={10}
-        style={{
-          position: 'absolute',
-          left: x - BAY,
-          top: top - 34,
-          width: w + BAY * 2,
-          height: BASE_Y - (top - 34),
-        }}
-      >
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            borderRadius: 10,
-            pointerEvents: 'none',
-            background:
-              'linear-gradient(180deg, rgba(41,30,22,0.9) 0%, rgba(28,20,14,0.86) 46%, rgba(18,12,8,0.9) 100%)',
-            boxShadow:
-              'inset 0 3px 7px rgba(0,0,0,0.85), inset 2px 0 5px rgba(0,0,0,0.6),' +
-              'inset 0 -2px 0 rgba(255,238,208,0.16), inset -2px 0 0 rgba(255,236,204,0.1)',
-          }}
-        />
-      </Well>
-
-      {/* ---- the column body ---- */}
-      <Plate
-        chamfer={14}
-        screws
-        screwInset={16}
-        rust
-        style={{ position: 'absolute', left: x, top, width: w, height: bottom - top }}
-      >
-        {shade(isChampion ? 0.18 : 0.3, isChampion ? 0.44 : 0.58)}
-        {/*
-         * The ambient shading would swallow the plate's own chamfer, so the
-         * key-light specular is re-struck over it: a crisp warm line along the
-         * top and left edges only, one light direction, top left.
-         */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            pointerEvents: 'none',
-            boxShadow:
-              'inset 0 2px 0 rgba(255,243,220,0.62), inset 2px 0 0 rgba(255,238,211,0.26),' +
-              'inset 0 -2px 3px rgba(0,0,0,0.5), inset -2px 0 3px rgba(0,0,0,0.35)',
-          }}
-        />
-      </Plate>
-
-      {/*
-       * Engraved nameplate, bolted to the column's head — and BLANK until this
-       * column is revealed. The scrim alone is not enough: an audience reads a
-       * name through 90% of anything, and the one thing this screen sells is
-       * not knowing yet.
-       */}
-      <Nameplate
-        lines={revealed ? [team.shortName] : ['']}
-        width={w - 24}
-        height={layout.npH}
-        type={layout.npType}
-        screwSize={12}
-        style={{ left: x + 12, top: top + layout.np }}
+      <KeyHanger
+        x={x}
+        w={w}
+        keys={revealed ? row.keys : 0}
+        top={railTop}
+        span={railSpan}
+        lit={revealed}
       />
 
-      {/* ---- the column's instruments ---- */}
-      <div style={{ position: 'absolute', left: x, top, width: w, height: bottom - top }}>
-        {/* the score arrives with the reveal — an armed column reads nothing */}
-        <div
-          className="numeral"
+      {/*
+       * Everything that stands ON the pedestal, and rises off it as the
+       * champion powers up. Transform only, and only on the centre column —
+       * the two flanks are already standing where they will finish, so the
+       * movement belongs to the one team it is about.
+       *
+       * The PEDESTAL itself is deliberately outside this: it is the one part
+       * bolted to the floor. Riding the rise, its base crossed the banner's
+       * top edge and the banner — painted after it — cut the bottom off the
+       * word CHAMPION for the whole of stages 0 to 2, on the one engraving the
+       * audience is reading while it waits.
+       */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          transform: isChampion && !revealed ? 'translateY(18px)' : undefined,
+          transition:
+            isChampion && !instant
+              ? 'transform 900ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+              : undefined,
+        }}
+      >
+        {/*
+         * The bay this column stands in: a shallow recess cut into the mounting
+         * panel, so the monument has somewhere to stand proud OF. Without it the
+         * three columns are stickers on a flat sheet — the panel, the bay, the
+         * column and its instruments are the screen's four depth layers.
+         */}
+        <Well
+          radius={10}
           style={{
             position: 'absolute',
-            left: 0,
-            right: 0,
-            top: layout.score,
-            opacity: revealed ? 1 : 0,
-            transition: fade(240),
-            textAlign: 'center',
-            fontSize: layout.scoreSize,
-            lineHeight: 1.05,
-            color: 'var(--color-text)',
-            fontVariantNumeric: 'tabular-nums',
-            textShadow: '0 3px 0 rgba(20,11,4,0.7), 0 6px 12px rgba(0,0,0,0.6)',
+            left: x - BAY,
+            top: top - 34,
+            width: w + BAY * 2,
+            height: BASE_Y - (top - 34),
           }}
         >
-          {formatDeci(deci)}
-        </div>
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              borderRadius: 10,
+              pointerEvents: 'none',
+              background:
+                'linear-gradient(180deg, rgba(41,30,22,0.9) 0%, rgba(28,20,14,0.86) 46%, rgba(18,12,8,0.9) 100%)',
+              boxShadow:
+                'inset 0 3px 7px rgba(0,0,0,0.85), inset 2px 0 5px rgba(0,0,0,0.6),' +
+                'inset 0 -2px 0 rgba(255,238,208,0.16), inset -2px 0 0 rgba(255,236,204,0.1)',
+            }}
+          />
+        </Well>
+
+        {/* ---- the column body ---- */}
+        <Plate
+          chamfer={14}
+          screws
+          screwInset={16}
+          rust
+          style={{ position: 'absolute', left: x, top, width: w, height: bottom - top }}
+        >
+          {shade(isChampion ? 0.18 : 0.3, isChampion ? 0.44 : 0.58)}
+          {/*
+           * The ambient shading would swallow the plate's own chamfer, so the
+           * key-light specular is re-struck over it: a crisp warm line along the
+           * top and left edges only, one light direction, top left.
+           */}
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              boxShadow:
+                'inset 0 2px 0 rgba(255,243,220,0.62), inset 2px 0 0 rgba(255,238,211,0.26),' +
+                'inset 0 -2px 3px rgba(0,0,0,0.5), inset -2px 0 3px rgba(0,0,0,0.35)',
+            }}
+          />
+        </Plate>
 
         {/*
-         * The lit slots are emitters, so they land colour on the metal around
-         * them: a wash climbing the plate exactly as far as the fill does.
+         * Engraved nameplate, bolted to the column's head — and BLANK until this
+         * column is revealed. The scrim alone is not enough: an audience reads a
+         * name through 90% of anything, and the one thing this screen sells is
+         * not knowing yet.
          */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            left: -10,
-            right: -10,
-            top: layout.ch - 18,
-            height: chBottom - chTop + 26,
-            pointerEvents: 'none',
-            opacity: revealed ? 1 : 0,
-            transition: fade(700, 260),
-            background:
-              `radial-gradient(66% ${Math.max(12, litPct + 6)}% at 50% 100%,` +
-              ` color-mix(in oklab, ${color} 31%, transparent) 0%,` +
-              ` color-mix(in oklab, ${color} 13%, transparent) 52%, transparent 86%)`,
-          }}
+        <Nameplate
+          lines={revealed ? nameLines(team.name) : ['']}
+          width={w - 24}
+          height={layout.npH}
+          type={layout.npType}
+          screwSize={12}
+          style={{ left: x + 12, top: top + layout.np }}
         />
 
-        {/*
-         * Champion only: the channel's own walls are lit tubes, brass-collared
-         * at both ends, so the current visibly runs *through* the meter instead
-         * of only beside it. This is the strongest read in the concept art.
-         */}
-        {isChampion &&
-          ([-1, 1] as const).map((side) => (
-            <div
-              key={side}
-              aria-hidden
-              style={{ opacity: revealed ? 1 : 0, transition: fade(500, 120) }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  left: side === -1 ? chInset - 10 : undefined,
-                  right: side === 1 ? chInset - 10 : undefined,
-                  top: layout.ch - 8,
-                  width: 6,
-                  height: chBottom - chTop + 14,
-                  borderRadius: 3,
-                  background:
-                    'linear-gradient(90deg, rgba(35,150,145,0.85) 0%, #d3fffb 40%,' +
-                    '#2fd9d0 74%, rgba(20,104,100,0.9) 100%)',
-                  boxShadow:
-                    '0 0 5px rgba(47,217,208,0.95), 0 0 16px rgba(47,217,208,0.6),' +
-                    '0 0 40px rgba(47,217,208,0.34), 0 0 76px rgba(47,217,208,0.16)',
-                }}
-              />
-              {[layout.ch - 12, layout.ch + (chBottom - chTop) - 2].map((cy) => (
-                <div
-                  key={cy}
-                  className="brass-band"
-                  style={{
-                    position: 'absolute',
-                    left: side === -1 ? chInset - 13 : undefined,
-                    right: side === 1 ? chInset - 13 : undefined,
-                    top: cy,
-                    width: 12,
-                    height: 11,
-                    borderRadius: 2,
-                    boxShadow:
-                      'inset 0 1px 0 rgba(255,248,226,0.8), inset -1px -1px 0 rgba(40,26,12,0.7),' +
-                      '0 1px 2px rgba(0,0,0,0.6)',
-                  }}
-                />
-              ))}
-            </div>
-          ))}
+        {/* ---- the column's instruments ---- */}
+        <div style={{ position: 'absolute', left: x, top, width: w, height: bottom - top }}>
+          {/* the score arrives with the reveal — an armed column reads nothing */}
+          <div
+            className="numeral"
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: layout.score,
+              opacity: revealed ? 1 : 0,
+              transition: fade(240),
+              textAlign: 'center',
+              fontSize: layout.scoreSize,
+              lineHeight: 1.05,
+              color: 'var(--color-text)',
+              fontVariantNumeric: 'tabular-nums',
+              textShadow: '0 3px 0 rgba(20,11,4,0.7), 0 6px 12px rgba(0,0,0,0.6)',
+            }}
+          >
+            {/* not "0.0" at zero opacity — an unrevealed score is not in the
+                document at all; the opacity only carries its fade in */}
+            {revealed ? formatDeci(deci) : ''}
+          </div>
 
-        {/* ---- the meter: a recessed channel of discrete slots ---- */}
-        <Well
-          radius={4}
-          style={{
-            position: 'absolute',
-            left: chInset,
-            width: w - chInset * 2,
-            top: layout.ch,
-            height: chBottom - chTop,
-          }}
-        >
-          {Array.from({ length: slots }, (_, i) => {
-            const lit = i < fill.lit
-            const half = !lit && i === fill.lit && fill.partial
-            return (
-              <div key={i}>
-                {/* the empty recess is always cut; the fill lights up inside it */}
+          {/*
+           * The lit slots are emitters, so they land colour on the metal around
+           * them: a wash climbing the plate exactly as far as the fill does.
+           */}
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              left: -10,
+              right: -10,
+              top: layout.ch - 18,
+              height: chBottom - chTop + 26,
+              pointerEvents: 'none',
+              opacity: revealed ? 1 : 0,
+              transition: fade(700, 260),
+              background:
+                `radial-gradient(66% ${Math.max(12, litPct + 6)}% at 50% 100%,` +
+                ` color-mix(in oklab, ${color} 31%, transparent) 0%,` +
+                ` color-mix(in oklab, ${color} 13%, transparent) 52%, transparent 86%)`,
+            }}
+          />
+
+          {/*
+           * Champion only: the channel's own walls are lit tubes, brass-collared
+           * at both ends, so the current visibly runs *through* the meter instead
+           * of only beside it. This is the strongest read in the concept art.
+           */}
+          {isChampion &&
+            ([-1, 1] as const).map((side) => (
+              <div
+                key={side}
+                aria-hidden
+                style={{ opacity: revealed ? 1 : 0, transition: fade(500, 120) }}
+              >
                 <div
                   style={{
                     position: 'absolute',
-                    left: 4,
-                    right: 4,
-                    bottom: i * PITCH + 3,
-                    height: SLOT_H,
-                    borderRadius: 4,
-                    background: 'linear-gradient(180deg, #150e0c 0%, #211714 100%)',
+                    left: side === -1 ? chInset - 10 : undefined,
+                    right: side === 1 ? chInset - 10 : undefined,
+                    top: layout.ch - 8,
+                    width: 6,
+                    height: chBottom - chTop + 14,
+                    borderRadius: 3,
+                    background:
+                      'linear-gradient(90deg, rgba(35,150,145,0.85) 0%, #d3fffb 40%,' +
+                      '#2fd9d0 74%, rgba(20,104,100,0.9) 100%)',
                     boxShadow:
-                      'inset 0 2px 4px rgba(0,0,0,0.9), inset 0 -1px 0 rgba(122,102,90,0.8),' +
-                      'inset -1px 0 0 rgba(96,80,70,0.45)',
+                      '0 0 5px rgba(47,217,208,0.95), 0 0 16px rgba(47,217,208,0.6),' +
+                      '0 0 40px rgba(47,217,208,0.34), 0 0 76px rgba(47,217,208,0.16)',
                   }}
                 />
-                {(lit || half) && (
+                {[layout.ch - 12, layout.ch + (chBottom - chTop) - 2].map((cy) => (
+                  <div
+                    key={cy}
+                    className="brass-band"
+                    style={{
+                      position: 'absolute',
+                      left: side === -1 ? chInset - 13 : undefined,
+                      right: side === 1 ? chInset - 13 : undefined,
+                      top: cy,
+                      width: 12,
+                      height: 11,
+                      borderRadius: 2,
+                      boxShadow:
+                        'inset 0 1px 0 rgba(255,248,226,0.8), inset -1px -1px 0 rgba(40,26,12,0.7),' +
+                        '0 1px 2px rgba(0,0,0,0.6)',
+                    }}
+                  />
+                ))}
+              </div>
+            ))}
+
+          {/* ---- the meter: a recessed channel of discrete slots ---- */}
+          <Well
+            radius={4}
+            style={{
+              position: 'absolute',
+              left: chInset,
+              width: w - chInset * 2,
+              top: layout.ch,
+              height: chBottom - chTop,
+            }}
+          >
+            {Array.from({ length: slots }, (_, i) => {
+              const lit = i < fill.lit
+              const half = !lit && i === fill.lit && fill.partial
+              return (
+                <div key={i}>
+                  {/* the empty recess is always cut; the fill lights up inside it */}
                   <div
                     style={{
                       position: 'absolute',
                       left: 4,
-                      width: half ? 'calc(50% - 4px)' : 'calc(100% - 8px)',
+                      right: 4,
                       bottom: i * PITCH + 3,
                       height: SLOT_H,
                       borderRadius: 4,
-                      opacity: revealed ? 1 : 0,
-                      /*
-                       * Bottom-up ignition: each slot lights a beat after the
-                       * one below it, so the meter fills rather than switching
-                       * on. Opacity only — the geometry never moves.
-                       */
-                      transition: fade(200, 90 + i * 42),
-                      background: `linear-gradient(180deg, color-mix(in oklab, ${color} 44%, #fff) 0%, color-mix(in oklab, ${color} 78%, #fff) 24%, ${color} 48%, ${color} 74%, color-mix(in oklab, ${color} 70%, #000) 100%)`,
-                      boxShadow: `inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 3px rgba(0,0,0,0.35), 0 0 10px ${color}, 0 0 24px color-mix(in oklab, ${color} 48%, transparent)`,
+                      background: 'linear-gradient(180deg, #150e0c 0%, #211714 100%)',
+                      boxShadow:
+                        'inset 0 2px 4px rgba(0,0,0,0.9), inset 0 -1px 0 rgba(122,102,90,0.8),' +
+                        'inset -1px 0 0 rgba(96,80,70,0.45)',
                     }}
                   />
-                )}
-              </div>
-            )
-          })}
-        </Well>
-      </div>
+                  {(lit || half) && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 4,
+                        width: half ? 'calc(50% - 4px)' : 'calc(100% - 8px)',
+                        bottom: i * PITCH + 3,
+                        height: SLOT_H,
+                        borderRadius: 4,
+                        opacity: revealed ? 1 : 0,
+                        /*
+                         * Bottom-up ignition: each slot lights a beat after the
+                         * one below it, so the meter fills rather than switching
+                         * on. Opacity only — the geometry never moves.
+                         */
+                        transition: fade(200, 90 + i * 42),
+                        background: `linear-gradient(180deg, color-mix(in oklab, ${color} 44%, #fff) 0%, color-mix(in oklab, ${color} 78%, #fff) 24%, ${color} 48%, ${color} 74%, color-mix(in oklab, ${color} 70%, #000) 100%)`,
+                        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -2px 3px rgba(0,0,0,0.35), 0 0 10px ${color}, 0 0 24px color-mix(in oklab, ${color} 48%, transparent)`,
+                      }}
+                    />
+                  )}
+                </div>
+              )
+            })}
+          </Well>
+        </div>
 
-      {/*
-       * Medallion overhanging the plate's top edge. Before the reveal the
-       * bezel is there and the crest is not: an unfilled socket, not a dimmed
-       * emblem — half the camp can name a team from its glyph alone.
-       */}
-      <div style={{ position: 'absolute', left: x + (w - crestSize) / 2, top: crestTop }}>
-        {revealed ? (
-          <TeamCrest teamId={team.id} size={crestSize} glow={isChampion ? 1 : 0.7} />
-        ) : (
-          <BlankMedallion size={crestSize} />
-        )}
+        {/*
+         * Medallion overhanging the plate's top edge. Before the reveal the
+         * bezel is there and the crest is not: an unfilled socket, not a dimmed
+         * emblem — half the camp can name a team from its glyph alone.
+         */}
+        <div style={{ position: 'absolute', left: x + (w - crestSize) / 2, top: crestTop }}>
+          {revealed ? (
+            <TeamCrest teamId={team.id} size={crestSize} glow={isChampion ? 1 : 0.7} />
+          ) : (
+            <BlankMedallion size={crestSize} />
+          )}
+        </div>
       </div>
 
       {/* ---- the pedestal ---- */}
@@ -856,7 +902,12 @@ function PodiumColumn({
           }}
         />
         {oxide(16, 0.5)}
-        {/* the rank, cut into the pedestal face */}
+        {/*
+         * The rank, cut into the pedestal face — taken from the rank
+         * `standings()` computed, not from which slot this column stands in.
+         * Two teams level are BOTH `01 · CHAMPION`, exactly as `/standings`
+         * prints them, and the rank they consume between them is skipped.
+         */}
         <div
           className="numeral"
           style={{
@@ -872,7 +923,7 @@ function PodiumColumn({
             textShadow: '0 2px 0 rgba(255,247,222,0.55)',
           }}
         >
-          {slot.rank}
+          {rankNumeral(row.rank)}
         </div>
         <div
           className="font-mono uppercase"
@@ -888,7 +939,7 @@ function PodiumColumn({
             textShadow: '0 1.5px 0 rgba(255,247,222,0.72)',
           }}
         >
-          {slot.title}
+          {rankTitle(row.rank)}
         </div>
       </Plate>
 
